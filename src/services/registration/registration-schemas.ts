@@ -73,11 +73,11 @@ export class RegistrationApplicationSubmitted {
     @prop({ required: true })
     public hackathonsParticipated: string;
 
-    // Ranking of which area the applicant is more interested in
-    @prop({ required: true })
+    // Ranking of which area the applicant is more interested in; empty when unpicked.
+    @prop({ required: false, default: "" })
     public interestSoftware: string;
 
-    @prop({ required: true })
+    @prop({ required: false, default: "" })
     public interestHardware: string;
 
     @prop({ required: true })
@@ -445,8 +445,8 @@ export const RegistrationApplicationSubmittedRequestSchema = z
         major: z.string().max(Config.MAX_STRING_LENGTH),
         underrepresented: z.string().max(Config.MAX_STRING_LENGTH),
         hackathonsParticipated: z.string().max(Config.MAX_STRING_LENGTH),
-        interestSoftware: z.string().max(Config.MAX_STRING_LENGTH),
-        interestHardware: z.string().max(Config.MAX_STRING_LENGTH),
+        interestSoftware: z.string().max(Config.MAX_STRING_LENGTH).optional().default(""),
+        interestHardware: z.string().max(Config.MAX_STRING_LENGTH).optional().default(""),
         application1: z.string().max(Config.MAX_ESSAY_LENGTH),
         application2: z.string().max(Config.MAX_ESSAY_LENGTH),
         application3: z.string().max(Config.MAX_ESSAY_LENGTH),

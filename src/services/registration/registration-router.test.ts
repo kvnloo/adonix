@@ -324,6 +324,27 @@ describe("POST /registration/submit/", () => {
         expect(storedDraft).toBeNull();
     });
 
+    it("should submit registration when only one area interest is selected", async () => {
+        const softwareOnly: Partial<typeof APPLICATION> = {
+            ...APPLICATION,
+            interestSoftware: "1",
+        };
+        delete softwareOnly.interestHardware;
+        const response = await postAsUser("/registration/submit/").send(softwareOnly).expect(StatusCode.SuccessOK);
+        expect(JSON.parse(response.text)).toMatchObject({
+            interestSoftware: "1",
+            interestHardware: "",
+        });
+
+        const storedSubmission = await Models.RegistrationApplicationSubmitted.findOne({
+            userId: DRAFT_REGISTRATION.userId,
+        });
+        expect(storedSubmission).toMatchObject({
+            interestSoftware: "1",
+            interestHardware: "",
+        });
+    });
+
     it("should not let applicants pre-fill staff reviews", async () => {
         await postAsUser("/registration/submit/")
             .send({ ...APPLICATION, reviews: [{ reviewerId: "fake-staff", score: 5 }], reviewCount: 99 })
