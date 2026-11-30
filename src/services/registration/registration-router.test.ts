@@ -277,6 +277,42 @@ describe("PUT /registration/draft/", () => {
         expect(stored).toMatchObject({ ...DRAFT_REGISTRATION, firstName: "James Updated" });
     });
 
+    // Drafts skip the submit pairing check: a new form is 0/0, and pairs pass through incomplete states.
+    it.each([
+        ["0", "0"],
+        ["2", "0"],
+        ["1", "1"],
+    ])("should save a draft with in-progress area interest ranks %s/%s", async (interestSoftware, interestHardware) => {
+        await putAsUser("/registration/draft/")
+            .send({ firstName: "James", interestSoftware, interestHardware })
+            .expect(StatusCode.SuccessOK);
+
+        const stored = await Models.RegistrationApplicationDraft.findOne({ userId: DRAFT_REGISTRATION.userId });
+        expect(stored).toMatchObject({ interestSoftware, interestHardware });
+    });
+
+    it("should clear a stored area interest when the draft sends 0", async () => {
+        await Models.RegistrationApplicationDraft.create({
+            ...DRAFT_REGISTRATION,
+            interestSoftware: "1",
+            interestHardware: "2",
+        });
+
+        await putAsUser("/registration/draft/")
+            .send({ interestSoftware: "1", interestHardware: "0" })
+            .expect(StatusCode.SuccessOK);
+
+        const stored = await Models.RegistrationApplicationDraft.findOne({ userId: DRAFT_REGISTRATION.userId });
+        expect(stored).toMatchObject({ interestSoftware: "1", interestHardware: "0" });
+    });
+
+    it("should reject a draft with an empty area interest", async () => {
+        const response = await putAsUser("/registration/draft/")
+            .send({ interestSoftware: "1", interestHardware: "" })
+            .expect(StatusCode.ClientErrorBadRequest);
+        expect(JSON.parse(response.text)).toHaveProperty("error", "BadRequest");
+    });
+
     it("should provide bad request error when email is invalid", async () => {
         const response = await putAsUser("/registration/draft/")
             .send(APPLICATION_INVALID_EMAIL)
@@ -323,6 +359,52 @@ describe("POST /registration/submit/", () => {
             userId: DRAFT_REGISTRATION.userId,
         });
         expect(storedDraft).toBeNull();
+    });
+
+    it("should submit registration when only one area interest is selected", async () => {
+        const softwareOnly = {
+            ...APPLICATION,
+            interestSoftware: "1",
+            interestHardware: "0",
+        };
+        const response = await postAsUser("/registration/submit/").send(softwareOnly).expect(StatusCode.SuccessOK);
+        expect(JSON.parse(response.text)).toMatchObject({
+            interestSoftware: "1",
+            interestHardware: "0",
+        });
+
+        const storedSubmission = await Models.RegistrationApplicationSubmitted.findOne({
+            userId: DRAFT_REGISTRATION.userId,
+        });
+        expect(storedSubmission).toMatchObject({
+            interestSoftware: "1",
+            interestHardware: "0",
+        });
+    });
+
+    it("should submit registration when only Hardware is selected", async () => {
+        await postAsUser("/registration/submit/")
+            .send({ ...APPLICATION, interestSoftware: "0", interestHardware: "1" })
+            .expect(StatusCode.SuccessOK);
+    });
+
+    it.each([
+        ["0", "0"],
+        ["1", "1"],
+        ["2", "2"],
+        ["2", "0"],
+        ["0", "2"],
+    ])("should reject invalid area interest ranks %s/%s", async (interestSoftware, interestHardware) => {
+        await postAsUser("/registration/submit/")
+            .send({ ...APPLICATION, interestSoftware, interestHardware })
+            .expect(StatusCode.ClientErrorBadRequest);
+    });
+
+    it("should reject a registration with omitted area interests", async () => {
+        const noInterests: Partial<typeof APPLICATION> = { ...APPLICATION };
+        delete noInterests.interestSoftware;
+        delete noInterests.interestHardware;
+        await postAsUser("/registration/submit/").send(noInterests).expect(StatusCode.ClientErrorBadRequest);
     });
 
     it("should HTML-escape the name the email's HTML body reads", async () => {
