@@ -277,6 +277,42 @@ describe("PUT /registration/draft/", () => {
         expect(stored).toMatchObject({ ...DRAFT_REGISTRATION, firstName: "James Updated" });
     });
 
+    // Drafts skip the submit pairing check: a new form is 0/0, and pairs pass through incomplete states.
+    it.each([
+        ["0", "0"],
+        ["2", "0"],
+        ["1", "1"],
+    ])("should save a draft with in-progress area interest ranks %s/%s", async (interestSoftware, interestHardware) => {
+        await putAsUser("/registration/draft/")
+            .send({ firstName: "James", interestSoftware, interestHardware })
+            .expect(StatusCode.SuccessOK);
+
+        const stored = await Models.RegistrationApplicationDraft.findOne({ userId: DRAFT_REGISTRATION.userId });
+        expect(stored).toMatchObject({ interestSoftware, interestHardware });
+    });
+
+    it("should clear a stored area interest when the draft sends 0", async () => {
+        await Models.RegistrationApplicationDraft.create({
+            ...DRAFT_REGISTRATION,
+            interestSoftware: "1",
+            interestHardware: "2",
+        });
+
+        await putAsUser("/registration/draft/")
+            .send({ interestSoftware: "1", interestHardware: "0" })
+            .expect(StatusCode.SuccessOK);
+
+        const stored = await Models.RegistrationApplicationDraft.findOne({ userId: DRAFT_REGISTRATION.userId });
+        expect(stored).toMatchObject({ interestSoftware: "1", interestHardware: "0" });
+    });
+
+    it("should reject a draft with an empty area interest", async () => {
+        const response = await putAsUser("/registration/draft/")
+            .send({ interestSoftware: "1", interestHardware: "" })
+            .expect(StatusCode.ClientErrorBadRequest);
+        expect(JSON.parse(response.text)).toHaveProperty("error", "BadRequest");
+    });
+
     it("should provide bad request error when email is invalid", async () => {
         const response = await putAsUser("/registration/draft/")
             .send(APPLICATION_INVALID_EMAIL)
