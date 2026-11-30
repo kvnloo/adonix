@@ -7,6 +7,7 @@ import {
     getAsAttendee,
     postAsAdmin,
     postAsAttendee,
+    postAsStaff,
     putAsAdmin,
     delAsAttendee,
 } from "../../common/testTools";
@@ -489,6 +490,19 @@ describe("DELETE /staff/info/", () => {
 
     it("rejects non-admin users", async () => {
         await delAsAttendee("/staff/info/").send({ staffId: staffId }).expect(StatusCode.ClientErrorForbidden);
+    });
+});
+
+describe("POST /staff/attendance/", () => {
+    it("records a repeated staff check-in only once in both attendance records", async () => {
+        const body = { eventId: TEST_EVENT.eventId };
+        await postAsStaff("/staff/attendance/").send(body).expect(StatusCode.SuccessOK, { success: true });
+        await postAsStaff("/staff/attendance/").send(body).expect(StatusCode.SuccessOK, { success: true });
+
+        const userAttendance = await Models.UserAttendance.findOne({ userId: TESTER.id });
+        const eventAttendance = await Models.EventAttendance.findOne({ eventId: TEST_EVENT.eventId });
+        expect(userAttendance?.attendance).toEqual([TEST_EVENT.eventId]);
+        expect(eventAttendance?.attendees).toEqual([TESTER.id]);
     });
 });
 
