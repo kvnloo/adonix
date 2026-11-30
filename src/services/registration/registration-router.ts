@@ -45,6 +45,7 @@ import { getAuthenticatedUser } from "../../common/auth";
 import { Role } from "../auth/auth-schemas";
 
 import { sendMail } from "../mail/mail-lib";
+import { escapeHtml } from "../../common/html";
 import { isRegistrationAlive } from "./registration-lib";
 import specification, { ResponsesObject, Tag } from "../../middleware/specification";
 import { z } from "zod";
@@ -348,11 +349,21 @@ registrationRouter.post(
             throw Error("Failed to update admission");
         }
 
-        // SEND SUCCESSFUL REGISTRATION EMAIL
-        await sendMail(Templates.REGISTRATION_SUBMISSION, newSubmissionInfo.email, {
-            name: newSubmissionInfo.firstName,
-            pro: newSubmissionInfo.pro ?? false,
-        });
+        try {
+            // SES does not HTML-escape template data, so the HTML body reads the escaped copy of the name
+            await sendMail(Templates.REGISTRATION_SUBMISSION, newSubmissionInfo.email, {
+                name: newSubmissionInfo.firstName,
+                nameHtml: escapeHtml(newSubmissionInfo.firstName),
+                pro: newSubmissionInfo.pro ?? false,
+            });
+        } catch (error) {
+            // The application and admission record are already saved.
+            console.error("Registration confirmation email failed", {
+                userId,
+                template: Templates.REGISTRATION_SUBMISSION,
+                errorName: error instanceof Error ? error.name : "UnknownError",
+            });
+        }
 
         return res.status(StatusCode.SuccessOK).send(newSubmissionInfo);
     },
