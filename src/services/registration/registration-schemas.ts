@@ -73,11 +73,11 @@ export class RegistrationApplicationSubmitted {
     @prop({ required: true })
     public hackathonsParticipated: string;
 
-    // Ranking of which area the applicant is more interested in; empty when unpicked.
-    @prop({ required: false, default: "" })
+    // "0" is unselected; one selection is ranked "1"; two are ranked "1" and "2".
+    @prop({ required: true })
     public interestSoftware: string;
 
-    @prop({ required: false, default: "" })
+    @prop({ required: true })
     public interestHardware: string;
 
     @prop({ required: true })
@@ -427,77 +427,93 @@ export const RegistrationStatusSchema = z
         description: "If registration is currently open or not",
     });
 
-export const RegistrationApplicationSubmittedRequestSchema = z
-    .object({
-        firstName: z.string().max(Config.MAX_STRING_LENGTH),
-        lastName: z.string().max(Config.MAX_STRING_LENGTH),
-        preferredName: z.string().max(Config.MAX_STRING_LENGTH).optional(),
-        age: z.string().max(Config.MAX_STRING_LENGTH),
-        email: z.string().email({ message: "Invalid email." }).max(Config.MAX_STRING_LENGTH),
-        phoneNumber: z.string().max(Config.MAX_STRING_LENGTH),
-        gender: z.string().max(Config.MAX_STRING_LENGTH),
-        race: z.array(z.string()).max(Config.MAX_ARRAY_LENGTH),
-        country: z.string().max(Config.MAX_STRING_LENGTH),
-        state: z.string().max(Config.MAX_STRING_LENGTH).optional(),
-        school: z.string().max(Config.MAX_STRING_LENGTH),
-        education: z.string().max(Config.MAX_STRING_LENGTH),
-        graduate: z.string().max(Config.MAX_STRING_LENGTH),
-        major: z.string().max(Config.MAX_STRING_LENGTH),
-        underrepresented: z.string().max(Config.MAX_STRING_LENGTH),
-        hackathonsParticipated: z.string().max(Config.MAX_STRING_LENGTH),
-        interestSoftware: z.string().max(Config.MAX_STRING_LENGTH).optional().default(""),
-        interestHardware: z.string().max(Config.MAX_STRING_LENGTH).optional().default(""),
-        application1: z.string().max(Config.MAX_ESSAY_LENGTH),
-        application2: z.string().max(Config.MAX_ESSAY_LENGTH),
-        application3: z.string().max(Config.MAX_ESSAY_LENGTH),
-        applicationOptional: z.string().max(Config.MAX_ESSAY_LENGTH).optional(),
-        firstHackathonReason: z.string().max(Config.MAX_ESSAY_LENGTH).optional(),
-        portfolioLink: z.string().url().max(Config.MAX_PORTFOLIO_URL_LENGTH).optional(),
-        eventSuggestions: z.string().max(Config.MAX_ESSAY_LENGTH).optional(),
-        pro: z.boolean().optional(),
-        attribution: z.array(z.string().max(Config.MAX_STRING_LENGTH)).max(Config.MAX_ARRAY_LENGTH),
-        eventInterest: z.array(z.string().max(Config.MAX_STRING_LENGTH)).max(Config.MAX_ARRAY_LENGTH),
-        vcInvolvement: z.array(z.string().max(Config.MAX_STRING_LENGTH)).max(Config.MAX_ARRAY_LENGTH),
-        hardwareInterest: z.string().max(Config.MAX_ESSAY_LENGTH),
-        requestTravelReimbursement: z.boolean(),
-        mlhNewsletter: z.boolean(),
-    })
-    .openapi("RegistrationApplicationSubmittedRequest", {
-        example: {
-            firstName: "Ronakin",
-            lastName: "Kanandini",
-            age: "21",
-            email: "rpak@gmail.org",
-            phoneNumber: "+1 123-456-7890",
-            gender: "Prefer Not to Answer",
-            race: ["Prefer Not to Answer"],
-            country: "United States",
-            state: "Illinois",
-            school: "University of Illinois Urbana-Champaign",
-            education: "Undergraduate University (3+ year)",
-            graduate: "Spring 2026",
-            major: "Computer science, computer engineering, or software engineering",
-            underrepresented: "No",
-            hackathonsParticipated: "2-3",
-            interestSoftware: "1",
-            interestHardware: "2",
-            application1: "I love hack",
-            application2: "I love hack",
-            application3: "I love hack",
-            applicationOptional: "",
-            pro: true,
-            attribution: ["Word of Mouth", "Instagram"],
-            eventInterest: ["Meeting New People"],
-            vcInvolvement: ["Just curious and want to learn how VC works"],
-            hardwareInterest: "Arduino kits and soldering stations",
-            requestTravelReimbursement: false,
-            mlhNewsletter: true,
-        },
-    });
+const hasValidAreaInterests = ({
+    interestSoftware,
+    interestHardware,
+}: {
+    interestSoftware: string;
+    interestHardware: string;
+}): boolean => ["1,0", "0,1", "1,2", "2,1"].includes(`${interestSoftware},${interestHardware}`);
+
+const areaInterestError = {
+    message: "Select Software, Hardware, or both and rank selected areas in order of preference.",
+    path: ["interestSoftware"],
+};
+
+const RegistrationApplicationSubmittedRequestObjectSchema = z.object({
+    firstName: z.string().max(Config.MAX_STRING_LENGTH),
+    lastName: z.string().max(Config.MAX_STRING_LENGTH),
+    preferredName: z.string().max(Config.MAX_STRING_LENGTH).optional(),
+    age: z.string().max(Config.MAX_STRING_LENGTH),
+    email: z.string().email({ message: "Invalid email." }).max(Config.MAX_STRING_LENGTH),
+    phoneNumber: z.string().max(Config.MAX_STRING_LENGTH),
+    gender: z.string().max(Config.MAX_STRING_LENGTH),
+    race: z.array(z.string()).max(Config.MAX_ARRAY_LENGTH),
+    country: z.string().max(Config.MAX_STRING_LENGTH),
+    state: z.string().max(Config.MAX_STRING_LENGTH).optional(),
+    school: z.string().max(Config.MAX_STRING_LENGTH),
+    education: z.string().max(Config.MAX_STRING_LENGTH),
+    graduate: z.string().max(Config.MAX_STRING_LENGTH),
+    major: z.string().max(Config.MAX_STRING_LENGTH),
+    underrepresented: z.string().max(Config.MAX_STRING_LENGTH),
+    hackathonsParticipated: z.string().max(Config.MAX_STRING_LENGTH),
+    interestSoftware: z.string().regex(/^[012]$/),
+    interestHardware: z.string().regex(/^[012]$/),
+    application1: z.string().max(Config.MAX_ESSAY_LENGTH),
+    application2: z.string().max(Config.MAX_ESSAY_LENGTH),
+    application3: z.string().max(Config.MAX_ESSAY_LENGTH),
+    applicationOptional: z.string().max(Config.MAX_ESSAY_LENGTH).optional(),
+    firstHackathonReason: z.string().max(Config.MAX_ESSAY_LENGTH).optional(),
+    portfolioLink: z.string().url().max(Config.MAX_PORTFOLIO_URL_LENGTH).optional(),
+    eventSuggestions: z.string().max(Config.MAX_ESSAY_LENGTH).optional(),
+    pro: z.boolean().optional(),
+    attribution: z.array(z.string().max(Config.MAX_STRING_LENGTH)).max(Config.MAX_ARRAY_LENGTH),
+    eventInterest: z.array(z.string().max(Config.MAX_STRING_LENGTH)).max(Config.MAX_ARRAY_LENGTH),
+    vcInvolvement: z.array(z.string().max(Config.MAX_STRING_LENGTH)).max(Config.MAX_ARRAY_LENGTH),
+    hardwareInterest: z.string().max(Config.MAX_ESSAY_LENGTH),
+    requestTravelReimbursement: z.boolean(),
+    mlhNewsletter: z.boolean(),
+});
+
+export const RegistrationApplicationSubmittedRequestSchema = RegistrationApplicationSubmittedRequestObjectSchema.refine(
+    hasValidAreaInterests,
+    areaInterestError,
+).openapi("RegistrationApplicationSubmittedRequest", {
+    example: {
+        firstName: "Ronakin",
+        lastName: "Kanandini",
+        age: "21",
+        email: "rpak@gmail.org",
+        phoneNumber: "+1 123-456-7890",
+        gender: "Prefer Not to Answer",
+        race: ["Prefer Not to Answer"],
+        country: "United States",
+        state: "Illinois",
+        school: "University of Illinois Urbana-Champaign",
+        education: "Undergraduate University (3+ year)",
+        graduate: "Spring 2026",
+        major: "Computer science, computer engineering, or software engineering",
+        underrepresented: "No",
+        hackathonsParticipated: "2-3",
+        interestSoftware: "1",
+        interestHardware: "2",
+        application1: "I love hack",
+        application2: "I love hack",
+        application3: "I love hack",
+        applicationOptional: "",
+        pro: true,
+        attribution: ["Word of Mouth", "Instagram"],
+        eventInterest: ["Meeting New People"],
+        vcInvolvement: ["Just curious and want to learn how VC works"],
+        hardwareInterest: "Arduino kits and soldering stations",
+        requestTravelReimbursement: false,
+        mlhNewsletter: true,
+    },
+});
 
 export type RegistrationApplicationSubmittedRequest = z.infer<typeof RegistrationApplicationSubmittedRequestSchema>;
 
-export const RegistrationApplicationDraftRequestSchema = RegistrationApplicationSubmittedRequestSchema.partial().openapi(
+export const RegistrationApplicationDraftRequestSchema = RegistrationApplicationSubmittedRequestObjectSchema.partial().openapi(
     "RegistrationApplicationDraftRequest",
     {
         example: {
@@ -534,7 +550,7 @@ export const RegistrationApplicationDraftSchema = RegistrationApplicationDraftRe
     },
 });
 
-export const RegistrationApplicationSubmittedSchema = RegistrationApplicationSubmittedRequestSchema.extend({
+export const RegistrationApplicationSubmittedSchema = RegistrationApplicationSubmittedRequestObjectSchema.extend({
     userId: UserIdSchema,
 }).openapi("RegistrationApplicationSubmitted", {
     example: {

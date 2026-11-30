@@ -325,15 +325,15 @@ describe("POST /registration/submit/", () => {
     });
 
     it("should submit registration when only one area interest is selected", async () => {
-        const softwareOnly: Partial<typeof APPLICATION> = {
+        const softwareOnly = {
             ...APPLICATION,
             interestSoftware: "1",
+            interestHardware: "0",
         };
-        delete softwareOnly.interestHardware;
         const response = await postAsUser("/registration/submit/").send(softwareOnly).expect(StatusCode.SuccessOK);
         expect(JSON.parse(response.text)).toMatchObject({
             interestSoftware: "1",
-            interestHardware: "",
+            interestHardware: "0",
         });
 
         const storedSubmission = await Models.RegistrationApplicationSubmitted.findOne({
@@ -341,8 +341,33 @@ describe("POST /registration/submit/", () => {
         });
         expect(storedSubmission).toMatchObject({
             interestSoftware: "1",
-            interestHardware: "",
+            interestHardware: "0",
         });
+    });
+
+    it("should submit registration when only Hardware is selected", async () => {
+        await postAsUser("/registration/submit/")
+            .send({ ...APPLICATION, interestSoftware: "0", interestHardware: "1" })
+            .expect(StatusCode.SuccessOK);
+    });
+
+    it.each([
+        ["0", "0"],
+        ["1", "1"],
+        ["2", "2"],
+        ["2", "0"],
+        ["0", "2"],
+    ])("should reject invalid area interest ranks %s/%s", async (interestSoftware, interestHardware) => {
+        await postAsUser("/registration/submit/")
+            .send({ ...APPLICATION, interestSoftware, interestHardware })
+            .expect(StatusCode.ClientErrorBadRequest);
+    });
+
+    it("should reject a registration with omitted area interests", async () => {
+        const noInterests: Partial<typeof APPLICATION> = { ...APPLICATION };
+        delete noInterests.interestSoftware;
+        delete noInterests.interestHardware;
+        await postAsUser("/registration/submit/").send(noInterests).expect(StatusCode.ClientErrorBadRequest);
     });
 
     it("should not let applicants pre-fill staff reviews", async () => {
