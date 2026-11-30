@@ -16,10 +16,12 @@ import type {
 export const ALL_TIERS = [1, 2, 3] as const;
 export type TierNumber = (typeof ALL_TIERS)[number];
 
+const TIER_PASS_POINTS: Record<TierNumber, number> = { 1: 1120, 2: 7162, 3: 12787 };
+
 export interface SaloonInstance {
     id: string;
     // Score our reference solver gets on this instance, graded by gradePlan. null = not calibrated yet,
-    // in which case nobody can pass while this tier is live (scores are still recorded).
+    // in which case overall qualification waits for calibration (raw tier scores still count).
     referenceScore: number | null;
 }
 
@@ -311,11 +313,7 @@ export function overallScore(challenge: RegistrationChallenge): OverallScore {
 
 function tierPassed(challenge: RegistrationChallenge, tier: TierNumber): boolean {
     const progress = tierProgress(challenge, tier);
-    if (!progress) {
-        return false;
-    }
-    const score = normalizeScore(progress.instanceId, progress.bestScore);
-    return score !== null && score >= Config.PRO_CHALLENGE_PASS_RATIO;
+    return progress !== null && progress.bestScore >= TIER_PASS_POINTS[tier];
 }
 
 export function tierUnlocked(challenge: RegistrationChallenge, tier: TierNumber): boolean {
@@ -329,6 +327,7 @@ function tierStatus(challenge: RegistrationChallenge, tier: TierNumber): Challen
     return {
         tier,
         unlocked: tierUnlocked(challenge, tier),
+        passPoints: TIER_PASS_POINTS[tier],
         passed: tierPassed(challenge, tier),
         instanceId,
         attempts: progress?.attempts ?? 0,
