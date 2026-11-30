@@ -218,6 +218,13 @@ describe("GET /user/:id/", () => {
 });
 
 describe("GET /user/following/", () => {
+    it("returns an empty list when the current user has no follows, even if another user does", async () => {
+        await Models.UserFollowing.deleteOne({ userId: TESTER.id });
+        await Models.UserFollowing.create({ userId: OTHER_USER.userId, following: [TEST_EVENT.eventId] });
+
+        await getAsAttendee("/user/following/").expect(StatusCode.SuccessOK, { userId: TESTER.id, following: [] });
+    });
+
     it("works for a standard attendee", async () => {
         const response = await getAsAttendee(`/user/following/`)
             .send({ userId: TESTER_ATTENDEE_FOLLOWING.userId })
