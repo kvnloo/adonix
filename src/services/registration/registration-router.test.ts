@@ -16,7 +16,7 @@ import type * as MailLib from "../../services/mail/mail-lib";
 import type * as ChallengeLib from "./challenge-lib";
 import type * as RegistrationLib from "./registration-lib";
 import { ALL_TIERS, SALOON_INSTANCES, assignInstance, parseReferenceScores } from "./challenge-lib";
-import { parseWorld } from "./saloon/saloon-schemas";
+import { parsePlan, parseWorld } from "./saloon/saloon-schemas";
 import { Request, Response, NextFunction } from "express";
 
 jest.mock("../../middleware/json-upload", () => ({
@@ -78,7 +78,7 @@ const FIXTURES = path.join(__dirname, "saloon", "__fixtures__");
 const SAMPLE_WORLD_TEXT = readFileSync(path.join(FIXTURES, "tier1-sample.world.json"), "utf8");
 const SAMPLE_WORLD = parseWorld(JSON.parse(SAMPLE_WORLD_TEXT));
 // Completes all 3 orders on time: score 300
-const SAMPLE_PLAN = JSON.parse(readFileSync(path.join(FIXTURES, "tier1-sample.plan.json"), "utf8"));
+const SAMPLE_PLAN = parsePlan(readFileSync(path.join(FIXTURES, "tier1-sample.plan.json"), "utf8"));
 // Completes only O1 on time: score 100
 const ONE_ORDER_PLAN = {
     instance: "tier1-sample",
@@ -530,6 +530,7 @@ describe("GET /registration/challenge/", () => {
                     tier: 1,
                     unlocked: true,
                     passed: false,
+                    passPoints: 1120,
                     instanceId: assignInstance(TESTER.id),
                     attempts: 0,
                     bestScore: 0,
@@ -834,20 +835,20 @@ describe("Saloon Mercenary tiers 2 and 3", () => {
     });
 
     it("enforces the exact unlock threshold on status, download and upload", async () => {
-        await Models.RegistrationChallenge.updateOne({ userId: TESTER.id }, { bestScore: 179, complete: true });
+        await Models.RegistrationChallenge.updateOne({ userId: TESTER.id }, { bestScore: 1119, complete: true });
         setUploadedFile(SAMPLE_PLAN);
         const url = "/registration/challenge/";
         const before = (await getAsUser(url)).body;
         expect(before.tiers).toMatchObject([
-            { passed: false, unlocked: true },
-            { passed: false, unlocked: false },
-            { passed: false, unlocked: false },
+            { passPoints: 1120, passed: false, unlocked: true },
+            { passPoints: 7162, passed: false, unlocked: false },
+            { passPoints: 12787, passed: false, unlocked: false },
         ]);
         expect((await getAsUser(url + "world/2/").expect(403)).body.error).toBe("TierLocked");
         expect((await postAsUser(url + "2/").expect(403)).body.error).toBe("TierLocked");
         expect((await getAsUser(url)).body.tiers[1]).toMatchObject({ attempts: 0, nextSubmitAt: null });
         expect(getWorldFile).not.toHaveBeenCalled();
-        await Models.RegistrationChallenge.updateOne({ userId: TESTER.id }, { bestScore: 180 });
+        await Models.RegistrationChallenge.updateOne({ userId: TESTER.id }, { bestScore: 1120 });
         expect((await getAsUser(url)).body).toMatchObject({
             complete: true,
             tiers: [{ passed: true }, { unlocked: true, passed: false }, { unlocked: false }],
@@ -856,10 +857,25 @@ describe("Saloon Mercenary tiers 2 and 3", () => {
         expect(getWorldFile).toHaveBeenCalledWith(assignInstance(TESTER.id, 2));
         await getAsUser(url + "world/3/").expect(403);
         await postAsUser(url + "3/").expect(403);
+        await Models.RegistrationChallenge.updateOne({ userId: TESTER.id }, { "tier2.bestScore": 7161 });
+        await getAsUser(url + "world/3/").expect(403);
+        await Models.RegistrationChallenge.updateOne(
+            { userId: TESTER.id },
+            { "tier2.bestScore": 7162, "tier3.bestScore": 12786 },
+        );
+        await getAsUser(url + "world/3/").expect(200);
+        expect((await getAsUser(url)).body.tiers[2]).toMatchObject({ unlocked: true, passed: false });
+        await Models.RegistrationChallenge.updateOne({ userId: TESTER.id }, { "tier3.bestScore": 12787 });
+        expect((await getAsUser(url)).body.tiers[2].passed).toBe(true);
     });
 
     it("unlocks tiers in order, keeps earlier tiers playable and qualifies on the overall average", async () => {
         setUploadedFile(SAMPLE_PLAN);
+        const grader = require("./saloon/saloon-grader") as typeof import("./saloon/saloon-grader");
+        const report = grader.gradePlan(SAMPLE_WORLD, SAMPLE_PLAN);
+        const passingScore = 13000;
+        Config.CHALLENGE_LOCAL_REFERENCE_SCORE = passingScore;
+        jest.spyOn(grader, "gradePlan").mockReturnValue({ ...report, score: passingScore });
         const first = (await postAsUser("/registration/challenge/").expect(200)).body;
         expect(first).toMatchObject({ complete: false, overallScore: 1 / 3 });
         const second = (await postAsUser("/registration/challenge/2/").expect(200)).body;
@@ -902,7 +918,7 @@ describe("Saloon Mercenary tiers 2 and 3", () => {
     });
 
     it("keeps the plan with fewer walking minutes when scores tie", async () => {
-        await Models.RegistrationChallenge.updateOne({ userId: TESTER.id }, { bestScore: 180 });
+        await Models.RegistrationChallenge.updateOne({ userId: TESTER.id }, { bestScore: 1120 });
         const detour = {
             instance: "tier1-sample",
             routes: {
@@ -927,7 +943,7 @@ describe("Saloon Mercenary tiers 2 and 3", () => {
     });
 
     it("limits uploads to one per cooldown per tier, counting broken files", async () => {
-        await Models.RegistrationChallenge.updateOne({ userId: TESTER.id }, { bestScore: 180 });
+        await Models.RegistrationChallenge.updateOne({ userId: TESTER.id }, { bestScore: 1120 });
         Config.CHALLENGE_SUBMIT_COOLDOWN_SECONDS = 60;
         setUploadedFile("{ not json");
         await postAsUser("/registration/challenge/").expect(StatusCode.ClientErrorBadRequest);
