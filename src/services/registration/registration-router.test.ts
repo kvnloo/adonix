@@ -324,6 +324,21 @@ describe("POST /registration/submit/", () => {
         expect(storedDraft).toBeNull();
     });
 
+    it("keeps the saved draft when writing the submission fails", async () => {
+        const write = jest.spyOn(Models.RegistrationApplicationSubmitted, "create");
+        write.mockRejectedValueOnce(new Error("Submission storage unavailable"));
+        try {
+            await postAsUser("/registration/submit/").send(APPLICATION).expect(StatusCode.ServerErrorInternal);
+        } finally {
+            write.mockRestore();
+        }
+
+        const draft = await getAsUser("/registration/draft/").expect(StatusCode.SuccessOK);
+        expect(draft.body).toMatchObject(DRAFT_REGISTRATION);
+        await getAsUser("/registration/").expect(StatusCode.ClientErrorNotFound);
+        expect(sendMail).not.toHaveBeenCalled();
+    });
+
     it("should not let applicants pre-fill staff reviews", async () => {
         await postAsUser("/registration/submit/")
             .send({ ...APPLICATION, reviews: [{ reviewerId: "fake-staff", score: 5 }], reviewCount: 99 })

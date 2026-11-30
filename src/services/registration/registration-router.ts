@@ -324,14 +324,12 @@ registrationRouter.post(
             reviewCount: 0,
         } as RegistrationApplicationSubmitted;
 
-        const [newSubmissionInfo] = await Promise.all([
-            Models.RegistrationApplicationSubmitted.create(submissionData),
-            Models.RegistrationApplicationDraft.deleteOne({ userId: userId }),
-        ]);
+        const newSubmissionInfo = await Models.RegistrationApplicationSubmitted.create(submissionData);
 
         if (!newSubmissionInfo) {
             throw Error("Failed to submit registration");
         }
+        await Models.RegistrationApplicationDraft.deleteOne({ userId: userId });
 
         const admissionInfo = await Models.AdmissionDecision.findOneAndUpdate(
             {
